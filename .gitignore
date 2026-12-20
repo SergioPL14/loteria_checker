@@ -28,6 +28,7 @@ captures/
 # Harness runtime state and handoffs
 .opencode/
 .harness/
+.oak/
 
 # OS and logs
 .DS_Store
