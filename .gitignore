@@ -1,0 +1,35 @@
+# Gradle and Kotlin
+.gradle/
+.kotlin/
+build/
+**/build/
+
+# Local configuration
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Keystores and signing material
+*.jks
+*.keystore
+
+# Harness runtime state and handoffs
+.opencode/
+.harness/
+
+# OS and logs
+.DS_Store
+Thumbs.db
+*.log
