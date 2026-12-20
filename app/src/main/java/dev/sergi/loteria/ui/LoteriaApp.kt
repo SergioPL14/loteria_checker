@@ -1,6 +1,5 @@
 package dev.sergi.loteria.ui
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -13,6 +12,8 @@ import dev.sergi.loteria.ui.decimos.DecimoEditScreen
 import dev.sergi.loteria.ui.decimos.DecimoEditViewModel
 import dev.sergi.loteria.ui.decimos.DecimosScreen
 import dev.sergi.loteria.ui.decimos.DecimosViewModel
+import dev.sergi.loteria.ui.simulation.SimulationScreen
+import dev.sergi.loteria.ui.simulation.SimulationViewModel
 
 object Routes {
     const val DECIMOS = "decimos"
@@ -64,7 +65,18 @@ fun LoteriaApp(container: AppContainer) {
         }
 
         composable(Routes.SIMULATION) {
-            Text("Simulación disponible próximamente.")
+            val viewModel: SimulationViewModel = viewModel(
+                factory = SimulationViewModel.factory(
+                    decimoRepository = container.decimoRepository,
+                    engine = container.simulationEngine,
+                    fixture = container.simulationFixture,
+                    runIdFactory = container::newRunId,
+                ),
+            )
+            SimulationScreen(
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() },
+            )
         }
     }
 }
