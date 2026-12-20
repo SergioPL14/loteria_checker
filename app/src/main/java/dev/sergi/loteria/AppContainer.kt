@@ -4,6 +4,13 @@ import android.content.Context
 import dev.sergi.loteria.data.DecimoRepository
 import dev.sergi.loteria.data.RoomDecimoRepository
 import dev.sergi.loteria.data.local.LoteriaDatabase
+import dev.sergi.loteria.data.net.HttpFetcher
+import dev.sergi.loteria.data.net.OkHttpFetcher
+import dev.sergi.loteria.data.snapshot.RoomSnapshotStore
+import dev.sergi.loteria.data.snapshot.SnapshotStore
+import dev.sergi.loteria.data.source.EpFeedsSource
+import dev.sergi.loteria.data.source.FallbackOrchestrator
+import dev.sergi.loteria.data.source.RtveHtmlSource
 import dev.sergi.loteria.notifications.AndroidNotificationSink
 import dev.sergi.loteria.notifications.InMemoryNotificationDedupe
 import dev.sergi.loteria.notifications.MajorNotifier
@@ -55,6 +62,28 @@ class AppContainer(context: Context) {
             majorNotifier = majorNotifier,
             statusNotifier = statusNotifier,
             dedupe = notificationDedupe,
+            clock = clock,
+        )
+    }
+
+    private val httpFetcher: HttpFetcher by lazy { OkHttpFetcher() }
+
+    val snapshotStore: SnapshotStore by lazy {
+        RoomSnapshotStore(database.drawSnapshotDao())
+    }
+
+    /**
+     * Primary Europa Press feed followed by the RTVE HTML fallback. SELAE is
+     * not included: its endpoint returned HTTP 403 before a schema could be
+     * verified, and the approved sources never rely on an unverified adapter.
+     */
+    val resultsOrchestrator: FallbackOrchestrator by lazy {
+        FallbackOrchestrator(
+            sources = listOf(
+                EpFeedsSource(httpFetcher),
+                RtveHtmlSource(httpFetcher),
+            ),
+            snapshotStore = snapshotStore,
             clock = clock,
         )
     }
