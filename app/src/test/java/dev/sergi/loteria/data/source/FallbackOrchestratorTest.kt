@@ -5,6 +5,8 @@ import dev.sergi.loteria.data.snapshot.SnapshotStore
 import dev.sergi.loteria.domain.Fixture2025
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -197,6 +199,18 @@ class FallbackOrchestratorTest {
         assertTrue(outcome.status.lastError?.contains("europapress: boom") == true)
     }
 
+    @Test
+    fun `FallbackOrchestrator is usable through the ResultsOrchestrator interface`() = runTest {
+        val store = FakeSnapshotStore()
+        val primary = FakeSource(ResultSourceIds.EUROPA_PRESS) { fullTable(ResultSourceIds.EUROPA_PRESS) }
+        val orchestrator: ResultsOrchestrator = orchestrator(listOf(primary), store)
+
+        val outcome = orchestrator.check()
+
+        assertTrue(outcome is CheckOutcome.Live)
+        assertEquals(1, store.saved.size)
+    }
+
     private fun orchestrator(
         sources: List<ResultsSource>,
         store: SnapshotStore,
@@ -232,6 +246,9 @@ class FallbackOrchestratorTest {
             saved += snapshot
             stored = snapshot
         }
+
+        override fun observeLatest(drawYear: Int): Flow<DrawSnapshot?> =
+            flowOf(stored?.takeIf { it.drawYear == drawYear })
     }
 
     private class FakeSource(

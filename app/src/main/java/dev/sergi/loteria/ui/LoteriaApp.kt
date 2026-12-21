@@ -33,7 +33,12 @@ fun LoteriaApp(container: AppContainer) {
     ) {
         composable(Routes.DECIMOS) {
             val viewModel: DecimosViewModel = viewModel(
-                factory = DecimosViewModel.factory(container.decimoRepository),
+                factory = DecimosViewModel.factory(
+                    repository = container.decimoRepository,
+                    snapshotStore = container.snapshotStore,
+                    orchestrator = container.resultsOrchestrator,
+                    drawYear = AppContainer.DRAW_YEAR,
+                ),
             )
             DecimosScreen(
                 viewModel = viewModel,

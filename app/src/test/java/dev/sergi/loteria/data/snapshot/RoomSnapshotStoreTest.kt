@@ -4,6 +4,10 @@ import dev.sergi.loteria.data.local.DrawSnapshotDao
 import dev.sergi.loteria.data.local.DrawSnapshotEntity
 import dev.sergi.loteria.domain.Fixture2025
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -127,6 +131,86 @@ class RoomSnapshotStoreTest {
         assertNull(store.load(2027))
     }
 
+    @Test
+    fun `observeLatest emits null when no snapshot is stored`() = runTest {
+        val emissions = mutableListOf<DrawSnapshot?>()
+
+        backgroundScope.launch { store.observeLatest(2026).collect { emissions += it } }
+        runCurrent()
+
+        assertEquals(listOf<DrawSnapshot?>(null), emissions)
+    }
+
+    @Test
+    fun `observeLatest emits the stored snapshot and later replacements`() = runTest {
+        val first = buildSnapshot(
+            drawYear = 2026,
+            sourceId = "europapress",
+            updatedAt = Instant.parse("2025-12-22T09:20:30Z"),
+        )
+        val replacement = first.copy(
+            sourceId = "rtve",
+            fetchedAt = first.fetchedAt.plusSeconds(60),
+        )
+        val emissions = mutableListOf<DrawSnapshot?>()
+
+        backgroundScope.launch { store.observeLatest(2026).collect { emissions += it } }
+        runCurrent()
+        store.save(first)
+        runCurrent()
+        store.save(replacement)
+        runCurrent()
+
+        assertEquals(listOf(null, first, replacement), emissions)
+    }
+
+    @Test
+    fun `observeLatest isolates draw years`() = runTest {
+        val snapshot2025 = buildSnapshot(
+            drawYear = 2025,
+            sourceId = "europapress",
+            updatedAt = null,
+        )
+        val snapshot2026 = buildSnapshot(
+            drawYear = 2026,
+            sourceId = "rtve",
+            updatedAt = null,
+        )
+        val emissions2026 = mutableListOf<DrawSnapshot?>()
+        val emissions2024 = mutableListOf<DrawSnapshot?>()
+
+        backgroundScope.launch { store.observeLatest(2026).collect { emissions2026 += it } }
+        backgroundScope.launch { store.observeLatest(2024).collect { emissions2024 += it } }
+        runCurrent()
+        store.save(snapshot2025)
+        store.save(snapshot2026)
+        runCurrent()
+
+        assertEquals(listOf(null, snapshot2026), emissions2026)
+        assertEquals(listOf<DrawSnapshot?>(null), emissions2024)
+    }
+
+    @Test
+    fun `observeLatest emits null for a corrupt stored row`() = runTest {
+        dao.upsert(
+            DrawSnapshotEntity(
+                drawYear = 2025,
+                primerosJson = "not-json",
+                pedreaJson = "[]",
+                sourceId = "europapress",
+                updatedAtEpochMillis = null,
+                fetchedAtEpochMillis = 1_000L,
+                isFinal = false,
+            ),
+        )
+        val emissions = mutableListOf<DrawSnapshot?>()
+
+        backgroundScope.launch { store.observeLatest(2025).collect { emissions += it } }
+        runCurrent()
+
+        assertEquals(listOf<DrawSnapshot?>(null), emissions)
+    }
+
     private fun buildSnapshot(
         drawYear: Int = 2025,
         sourceId: String,
@@ -143,11 +227,18 @@ class RoomSnapshotStoreTest {
 
     private class FakeDrawSnapshotDao : DrawSnapshotDao {
         val rows = linkedMapOf<Int, DrawSnapshotEntity>()
+        private val observed = mutableMapOf<Int, MutableStateFlow<DrawSnapshotEntity?>>()
 
         override suspend fun load(drawYear: Int): DrawSnapshotEntity? = rows[drawYear]
 
+        override fun observe(drawYear: Int): Flow<DrawSnapshotEntity?> = flowFor(drawYear)
+
         override suspend fun upsert(entity: DrawSnapshotEntity) {
             rows[entity.drawYear] = entity
+            flowFor(entity.drawYear).value = entity
         }
+
+        private fun flowFor(drawYear: Int): MutableStateFlow<DrawSnapshotEntity?> =
+            observed.getOrPut(drawYear) { MutableStateFlow(rows[drawYear]) }
     }
 }

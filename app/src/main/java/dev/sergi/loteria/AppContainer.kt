@@ -10,6 +10,7 @@ import dev.sergi.loteria.data.snapshot.RoomSnapshotStore
 import dev.sergi.loteria.data.snapshot.SnapshotStore
 import dev.sergi.loteria.data.source.EpFeedsSource
 import dev.sergi.loteria.data.source.FallbackOrchestrator
+import dev.sergi.loteria.data.source.ResultsOrchestrator
 import dev.sergi.loteria.data.source.RtveHtmlSource
 import dev.sergi.loteria.notifications.AndroidNotificationSink
 import dev.sergi.loteria.notifications.InMemoryNotificationDedupe
@@ -77,7 +78,7 @@ class AppContainer(context: Context) {
      * not included: its endpoint returned HTTP 403 before a schema could be
      * verified, and the approved sources never rely on an unverified adapter.
      */
-    val resultsOrchestrator: FallbackOrchestrator by lazy {
+    val resultsOrchestrator: ResultsOrchestrator by lazy {
         FallbackOrchestrator(
             sources = listOf(
                 EpFeedsSource(httpFetcher),
@@ -85,8 +86,17 @@ class AppContainer(context: Context) {
             ),
             snapshotStore = snapshotStore,
             clock = clock,
+            drawYearProvider = { DRAW_YEAR },
         )
     }
 
     fun newRunId(): String = UUID.randomUUID().toString()
+
+    companion object {
+        /**
+         * Fixed MVP draw year. After 1 January the app still checks this year;
+         * rollover is a known limitation for a later milestone.
+         */
+        const val DRAW_YEAR = 2026
+    }
 }

@@ -70,11 +70,11 @@ class FallbackOrchestrator(
     private val snapshotStore: SnapshotStore,
     private val clock: () -> Long = System::currentTimeMillis,
     private val drawYearProvider: (Long) -> Int = DEFAULT_DRAW_YEAR_PROVIDER,
-) {
+) : ResultsOrchestrator {
     private val _status = MutableStateFlow(SourceStatus())
     val status: StateFlow<SourceStatus> = _status.asStateFlow()
 
-    suspend fun check(): CheckOutcome {
+    override suspend fun check(): CheckOutcome {
         val nowMillis = clock()
         val drawYear = drawYearProvider(nowMillis)
         val previousStatus = _status.value

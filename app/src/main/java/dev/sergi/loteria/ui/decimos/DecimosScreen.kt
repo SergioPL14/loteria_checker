@@ -47,8 +47,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sergi.loteria.data.model.Decimo
+import dev.sergi.loteria.data.source.ResultsAttribution
 import dev.sergi.loteria.domain.formatEuro
 import dev.sergi.loteria.domain.formatLotteryNumber
+import dev.sergi.loteria.notifications.NotificationTexts
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val DRAW_TIMESTAMP_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+private val SPAIN_ZONE: ZoneId = ZoneId.of("Europe/Madrid")
+
+internal fun formatDrawTimestamp(epochMillis: Long): String =
+    Instant.ofEpochMilli(epochMillis).atZone(SPAIN_ZONE).format(DRAW_TIMESTAMP_FORMATTER)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,37 +128,16 @@ fun DecimosScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = "Sorteo 22 dic 2026",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
+            DrawStatusCard(state = state, onRefresh = viewModel::refreshResults)
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Total jugado",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = formatEuro(state.totalPlayedCents),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+            TotalRow(label = "Total jugado", value = formatEuro(state.totalPlayedCents))
+            TotalRow(
+                label = "Total ganado",
+                value = if (state.hasResults) formatEuro(state.totalWonCents) else "—",
+            )
+
+            if (state.hasResults) {
+                ResultsAttributionText()
             }
 
             state.errorMessage?.let { message ->
@@ -200,17 +191,132 @@ fun DecimosScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(state.decimos, key = { it.id }) { decimo ->
+                        items(state.decimos, key = { item -> item.decimo.id }) { item ->
                             DecimoRow(
-                                decimo = decimo,
-                                onClick = { onEdit(decimo) },
-                                onDelete = { pendingDelete = decimo },
+                                item = item,
+                                hasResults = state.hasResults,
+                                onClick = { onEdit(item.decimo) },
+                                onDelete = { pendingDelete = item.decimo },
                             )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DrawStatusCard(
+    state: DecimosUiState,
+    onRefresh: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp, end = 8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = statusLabel(state.drawStatus),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                TextButton(
+                    onClick = onRefresh,
+                    enabled = !state.isRefreshing,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                ) {
+                    if (state.isRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("Actualizar")
+                }
+            }
+            Text(
+                text = lastUpdateText(state.lastUpdateMillis),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            state.statusMessage?.let { message ->
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+private fun statusLabel(status: DrawStatus): String = when (status) {
+    DrawStatus.Pending -> "Sorteo 22 dic 2026"
+    DrawStatus.NotStarted -> "El sorteo aún no ha comenzado"
+    DrawStatus.InGame -> "Sorteo en curso"
+    DrawStatus.Finished -> "Sorteo finalizado"
+    DrawStatus.Offline -> "Sin conexión"
+    is DrawStatus.Error -> "Error al comprobar"
+}
+
+private fun lastUpdateText(millis: Long?): String =
+    if (millis == null) {
+        "Sin datos todavía"
+    } else {
+        "Última actualización: ${formatDrawTimestamp(millis)}"
+    }
+
+@Composable
+private fun TotalRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+}
+
+@Composable
+private fun ResultsAttributionText() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = ResultsAttribution.SOURCE_LABEL,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = ResultsAttribution.NON_OFFICIAL_DISCLAIMER,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -239,10 +345,12 @@ private fun EmptyDecimosState(modifier: Modifier = Modifier) {
 
 @Composable
 private fun DecimoRow(
-    decimo: Decimo,
+    item: DecimoWithPrize,
+    hasResults: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val decimo = item.decimo
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -272,6 +380,17 @@ private fun DecimoRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (hasResults) {
+                    item.awards.forEach { award ->
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "${NotificationTexts.categoryLabel(award.category)}: " +
+                                formatEuro(award.scaledCents.cents),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
             IconButton(onClick = onDelete) {
